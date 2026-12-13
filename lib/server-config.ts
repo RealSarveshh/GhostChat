@@ -63,8 +63,8 @@ export function getFallbackServer(): ServerConfig {
   return FALLBACK_SERVER;
 }
 
-// Base URL of our own Cloudflare Worker (not the PeerJS fallback), used for
-// the permanent-room registry endpoints in lib/permanent-room.ts.
+// Permanent-room endpoints live in Cloudflare Pages Functions (functions/api/room),
+// served from the same origin as the site - no separate worker needed.
 export function getWorkerBaseUrl(): string {
-  return `https://${PRIMARY_SERVER.host}`;
+  return '/api';
 }

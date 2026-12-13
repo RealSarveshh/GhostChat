@@ -2,7 +2,6 @@
 
 import { getStats } from "@/lib/bandwidth-monitor";
 import { getCurrentProtocol } from "@/lib/peer-protocol-manager";
-import { getCurrentWorker } from "@/lib/cloudflare-workers-pool";
 
 interface DiagnosticsFooterProps {
   connected: boolean;
@@ -26,12 +25,8 @@ export default function DiagnosticsFooter({
   fallbackWarning,
 }: DiagnosticsFooterProps) {
   const stats = getStats();
-  const worker = getCurrentWorker();
-  const serverName = worker.includes("teycir")
-    ? "CF-1"
-    : worker.includes("teycitek")
-      ? "CF-2"
-      : "PeerJS";
+  const worker = "/api/signal";
+  const serverName = "CF Pages";
 
   return (
     <div
