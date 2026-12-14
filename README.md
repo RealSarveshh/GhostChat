@@ -162,12 +162,6 @@ Most "secure" messaging apps still store your messages on servers. Even Signal a
 - **PWA support** - Installable as desktop/mobile app
 - **No tracking** - Zero analytics, telemetry, or user data collection
 
-### 🔗 Permanent Rooms
-
-- **Reusable room codes** - One short code (e.g. `amber-fox-9c1a`) that never expires on its own
-- **Owner-only deletion** - The code's secret key is saved only in the creator's browser; nobody else can close the room
-- **Opt-in server mapping** - The only thing the Cloudflare Worker stores for a permanent room is `code → current peer id`; messages and files still never touch it
-
 ---
 
 ## 🚀 Quick Start

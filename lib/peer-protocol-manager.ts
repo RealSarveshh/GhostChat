@@ -1,37 +1,21 @@
-import * as SimplePeerProtocol from './peer-simplepeer';
 import * as PeerJSProtocol from './peer-peerjs';
 
-type Protocol = 'simplepeer' | 'peerjs';
-
+type Protocol = 'peerjs';
 let currentProtocol: Protocol | null = null;
 
+/**
+ * Cloudflare Pages hosts the static app. Peer discovery/signaling is handled
+ * by the public PeerJS service; no custom signaling Worker is needed.
+ */
 export async function initPeer(
   onMessage: (peerId: string, data: string) => void,
   onConnect: (remotePeerId?: string) => void,
   onDisconnect?: (reason?: string) => void,
-  onFallback?: () => void
+  _onFallback?: () => void
 ): Promise<string | null> {
-  try {
-    console.log('[PROTOCOL] Trying simple-peer + Cloudflare Worker...');
-    const id = await SimplePeerProtocol.initSimplePeer(onMessage, onConnect, onDisconnect);
-    currentProtocol = 'simplepeer';
-    console.log('[PROTOCOL] Using simple-peer');
-    return id;
-  } catch (err) {
-    console.warn('[PROTOCOL] simple-peer failed:', err);
-    console.log('[PROTOCOL] Falling back to PeerJS...');
-    
-    try {
-      const id = await PeerJSProtocol.initPeerJS(onMessage, onConnect, onDisconnect);
-      currentProtocol = 'peerjs';
-      console.log('[PROTOCOL] Using PeerJS (fallback)');
-      if (onFallback) onFallback();
-      return id;
-    } catch (fallbackErr) {
-      console.error('[PROTOCOL] Both protocols failed');
-      throw fallbackErr;
-    }
-  }
+  const id = await PeerJSProtocol.initPeerJS(onMessage, onConnect, onDisconnect);
+  currentProtocol = 'peerjs';
+  return id;
 }
 
 export function connectToPeer(
@@ -40,29 +24,16 @@ export function connectToPeer(
   onConnect: (remotePeerId?: string) => void,
   onDisconnect?: (reason?: string) => void
 ) {
-  if (currentProtocol === 'simplepeer') {
-    SimplePeerProtocol.connectSimplePeer(remotePeerId, onMessage, onConnect, onDisconnect);
-  } else if (currentProtocol === 'peerjs') {
-    PeerJSProtocol.connectPeerJS(remotePeerId, onMessage, onConnect, onDisconnect);
-  } else {
-    throw new Error('No protocol initialized');
-  }
+  if (!currentProtocol) throw new Error('No protocol initialized');
+  PeerJSProtocol.connectPeerJS(remotePeerId, onMessage, onConnect, onDisconnect);
 }
 
 export function sendToAll(data: string) {
-  if (currentProtocol === 'simplepeer') {
-    SimplePeerProtocol.sendSimplePeer(data);
-  } else if (currentProtocol === 'peerjs') {
-    PeerJSProtocol.sendPeerJS(data);
-  }
+  if (currentProtocol) PeerJSProtocol.sendPeerJS(data);
 }
 
 export function destroy() {
-  if (currentProtocol === 'simplepeer') {
-    SimplePeerProtocol.destroySimplePeer();
-  } else if (currentProtocol === 'peerjs') {
-    PeerJSProtocol.destroyPeerJS();
-  }
+  PeerJSProtocol.destroyPeerJS();
   currentProtocol = null;
 }
 

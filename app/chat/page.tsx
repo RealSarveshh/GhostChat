@@ -7,9 +7,8 @@ import { useSearchParams } from 'next/navigation'
 function ChatContent() {
   const searchParams = useSearchParams()
   const invitePeerId = searchParams.get('peer')
-  const inviteRoomCode = searchParams.get('room')
 
-  return <ChatCore invitePeerId={invitePeerId} inviteRoomCode={inviteRoomCode} />
+  return <ChatCore invitePeerId={invitePeerId} />
 }
 
 export default function Chat() {

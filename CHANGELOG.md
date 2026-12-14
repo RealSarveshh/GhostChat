@@ -1,20 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-### Added
-
-- **Permanent rooms**: generate a reusable room code (`amber-fox-9c1a`) that never expires on its own, backed by a new `RoomRegistry` Durable Object on the Cloudflare Worker (`code → current peer id` + a creator-only secret token)
-- **Owner-only delete**: only the browser holding a room's `creatorToken` (saved locally, never sent to joiners) can delete it
-- `lib/permanent-room.ts`: client API for creating, re-registering, resolving and deleting permanent rooms
-- `components/RoomInvite.tsx`: redesigned invite panel with tabs for a permanent room vs the existing one-time link
-
-### Changed
-
-- Landing page (`app/page.tsx`) redesigned around a single primary "Open a room" action and a join field that accepts either a permanent code or a legacy encoded invite link
-- Added `Space Grotesk` (display) and `JetBrains Mono` (codes/ids) via `next/font/google`
-- `components/InviteSection.tsx` replaced by `components/RoomInvite.tsx`
-
 ## [0.9.5] - 2025-01-15
 
 ### Added

@@ -9,7 +9,6 @@ import {
   destroy,
 } from "@/lib/peer-manager";
 import { inviteManager } from "@/lib/invite-manager";
-import { resolveRoom } from "@/lib/permanent-room";
 import { isMobile, requestWakeLock, ensureHTTPS } from "@/lib/mobile-utils";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { validateMessage } from "@/lib/input-validation";
@@ -28,7 +27,7 @@ import { stripImageMetadata } from "@/lib/metadata-stripper";
 
 import ErrorHandler from "./ErrorHandler";
 import ConnectionStatus from "./ConnectionStatus";
-import RoomInvite from "./RoomInvite";
+import InviteSection from "./InviteSection";
 import MessageList from "./MessageList";
 import MessageInput from "./MessageInput";
 import UploadProgress from "./UploadProgress";
@@ -36,7 +35,6 @@ import DiagnosticsFooter from "./DiagnosticsFooter";
 
 interface ChatCoreProps {
   invitePeerId: string | null;
-  inviteRoomCode: string | null;
 }
 
 interface Message {
@@ -56,7 +54,7 @@ interface Message {
   };
 }
 
-export default function ChatCore({ invitePeerId, inviteRoomCode }: ChatCoreProps) {
+export default function ChatCore({ invitePeerId }: ChatCoreProps) {
   const [peerId, setPeerId] = useState("");
   const [messages, setMessages] = useState(getMessages());
   const [input, setInput] = useState("");
@@ -239,45 +237,13 @@ export default function ChatCore({ invitePeerId, inviteRoomCode }: ChatCoreProps
             (remote?: string) => handleConnect(remote, peer.id),
             handleDisconnect,
           );
-
+          
           connectionTimeout.current = setTimeout(() => {
             if (!connected) {
               setConnecting(false);
               setError(getConnectionErrorMessage({ type: "peer-unavailable" }));
             }
           }, 30000);
-        } else if (inviteRoomCode) {
-          setConnecting(true);
-          const code = inviteRoomCode;
-          (async () => {
-            const maxAttempts = 20;
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-              const resolved = await resolveRoom(code);
-              if (!resolved) {
-                setConnecting(false);
-                setError("That room code doesn't exist anymore.");
-                return;
-              }
-              if (resolved.online) {
-                connectToPeer(
-                  resolved.peerId,
-                  handleMessage,
-                  (remote?: string) => handleConnect(remote, peer.id),
-                  handleDisconnect,
-                );
-                connectionTimeout.current = setTimeout(() => {
-                  if (!connected) {
-                    setConnecting(false);
-                    setError(getConnectionErrorMessage({ type: "peer-unavailable" }));
-                  }
-                }, 30000);
-                return;
-              }
-              await new Promise((resolve) => setTimeout(resolve, 3000));
-            }
-            setConnecting(false);
-            setError("The room's owner isn't online right now. Try again in a bit.");
-          })();
         }
       }
 
@@ -579,7 +545,7 @@ export default function ChatCore({ invitePeerId, inviteRoomCode }: ChatCoreProps
             <div style={{ opacity: 0.5, fontSize: 9, marginTop: 4 }}>Verify peer sees same code (out-of-band)</div>
           </div>
         )}
-        <RoomInvite
+        <InviteSection
           peerId={peerId}
           inviteLink={inviteLink}
           connected={connected}
