@@ -1,11 +1,11 @@
-name = "ghostchat-signaling"
-main = "index.js"
-compatibility_date = "2024-01-01"
+name = "ghostchat-room-api"
+main = "room-api.js"
+compatibility_date = "2026-12-14"
 
 [[durable_objects.bindings]]
-name = "PEER_SESSION"
-class_name = "PeerSession"
+name = "ROOM_REGISTRY"
+class_name = "RoomRegistry"
 
 [[migrations]]
-tag = "v3"
-new_sqlite_classes = ["PeerSession"]
+tag = "v1"
+new_sqlite_classes = ["RoomRegistry"]

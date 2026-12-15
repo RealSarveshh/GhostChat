@@ -1,3 +1,13 @@
-# Legacy standalone signaling Worker
+# GhostChat Permanent Room API Worker
 
-Not used by the Cloudflare Pages deployment in this project. Pages uses the public PeerJS signaling service automatically; no worker or Durable Object binding is required. See `../PAGES_DEPLOY.md`.
+This Worker exposes the Permanent Room API and stores room registry records in
+a Durable Object. The Cloudflare Pages Functions layer proxies `/api/room/*`
+to this Worker through a service binding.
+
+Deploy from the repository root with:
+
+```bash
+npx wrangler deploy --config cloudflare-worker/wrangler.toml
+```
+
+The GitHub Actions workflow handles this automatically.

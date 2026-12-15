@@ -1,3 +1,9 @@
 name = "ghostchat"
 pages_build_output_dir = "./out"
 compatibility_date = "2026-12-14"
+
+# Cloudflare Pages Functions proxy same-origin /api/room/* requests to the
+# Durable Object-backed Worker. Deploy the Worker before deploying Pages.
+[[services]]
+binding = "ROOM_API"
+service = "ghostchat-room-api"

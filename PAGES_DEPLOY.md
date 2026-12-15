@@ -1,28 +1,44 @@
-# GhostChat on Cloudflare Pages (no signaling Worker)
+# GhostChat one-click Cloudflare deployment
 
-## What changed
-- The frontend is a static Next.js export hosted on Cloudflare Pages.
-- WebRTC signaling uses the public PeerJS signaling endpoint (`0.peerjs.com`) automatically.
-- You do **not** deploy `cloudflare-worker/` or `peerjs-server/` and do not create a Durable Object binding.
-- The actual chat/file data channel is WebRTC peer-to-peer where the network permits it.
+The frontend is a static Next.js export on Cloudflare Pages. Permanent Room
+requests are served by a Cloudflare Worker backed by a Durable Object SQLite
+storage class. Pages Functions proxy `/api/room/*` to the Worker using a
+Cloudflare service binding, so the browser does not need a backend URL.
 
-## Deploy from GitHub
-1. Push this project to your GitHub repository.
-2. In Cloudflare Dashboard open **Workers & Pages → Create → Pages → Connect to Git**.
-3. Select the repository and branch.
-4. Set:
-   - Framework preset: **Next.js (Static HTML Export)** or **None**
-   - Build command: `npm ci && npm run build`
-   - Build output directory: `out`
-   - Root directory: `/` (or the folder containing `package.json`)
-5. Save and deploy. No environment variables or bindings are required for signaling.
+## One-time GitHub setup
 
-## Important networking note
-Cloudflare Pages is serving the frontend only. A static Pages deployment cannot itself provide a shared, stateful WebSocket peer registry. This version avoids a separately deployed signaling Worker by using the public PeerJS signaling service. That service is third-party infrastructure and its availability/limits are outside this repository. If you later require fully self-hosted signaling, a stateful service (for example a Durable Object-backed Worker) is technically required; a Pages-only static site cannot replace that stateful backend by itself.
+In the GitHub repository, open **Settings → Secrets and variables → Actions**
+and add these repository secrets:
 
-## Local check
+- `CLOUDFLARE_API_TOKEN`: token with Workers Scripts (Edit), Pages (Edit), and
+  account access needed to deploy Durable Objects.
+- `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
+
+Create the API token in Cloudflare Dashboard → My Profile → API Tokens. Do not
+put the token in source code or commit it.
+
+## Deploy
+
+Push to `main`, or open **Actions → Deploy GhostChat → Run workflow**.
+The workflow deploys the Durable Object Worker first, builds the frontend,
+then deploys the Pages site and Pages Functions.
+
+The first run creates the Pages project `ghostchat` if it does not already
+exist. Your site will be `https://ghostchat.pages.dev` unless Cloudflare
+assigns a different project URL.
+
+## Local build
+
 ```bash
 npm ci
 npm run build
 ```
-The static site is generated in `out/`.
+
+## Architecture notes
+
+- Permanent room codes and creator tokens are stored in the Worker Durable
+  Object's persistent storage.
+- Messages and files are not stored by this backend; chat data continues to
+  travel over the app's peer-to-peer data channel.
+- The public PeerJS endpoint remains the current signaling fallback. This
+  Worker is specifically the permanent-room registry backend.

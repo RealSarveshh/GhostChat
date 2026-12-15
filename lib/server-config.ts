@@ -1,7 +1,6 @@
 /**
- * GhostChat Pages deployment:
- * Signaling is provided by the public PeerJS server. No custom signaling
- * Worker URL or Durable Object binding is required.
+ * Pages serves the frontend and proxies /api/* to the Cloudflare room Worker.
+ * Relative URLs keep the backend same-origin; no frontend URL needs manual setup.
  */
 export interface ServerConfig {
   host: string;
@@ -11,11 +10,15 @@ export interface ServerConfig {
 }
 
 const PRIMARY_SERVER: ServerConfig = {
-  host: '0.peerjs.com',
+  host: "0.peerjs.com",
   port: 443,
-  path: '/',
-  secure: true
+  path: "/",
+  secure: true,
 };
+
+export function getWorkerBaseUrl(): string {
+  return "/api";
+}
 
 export async function getServerConfig(customConfig?: ServerConfig): Promise<{ config: ServerConfig; isUsingFallback: boolean }> {
   return { config: customConfig || PRIMARY_SERVER, isUsingFallback: false };
