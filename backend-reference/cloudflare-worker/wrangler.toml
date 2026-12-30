@@ -1,0 +1,11 @@
+name = "ghostchat-room-api"
+main = "room-api.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOM_REGISTRY"
+class_name = "RoomRegistry"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomRegistry"]
