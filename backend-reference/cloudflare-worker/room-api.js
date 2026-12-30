@@ -66,9 +66,12 @@ export class RoomRegistry {
         const existing = await this.state.storage.get(`room:${code}`);
         if (existing) continue;
         const now = Date.now();
-        const room = { code, peerId: body.peerId, creatorToken: crypto.randomUUID(), createdAt: now, updatedAt: now };
+        // ttlHours 0 (or missing) means permanent.
+        const ttl = Math.min(Math.max(Number(body.ttlHours) || 0, 0), 168);
+        const expiresAt = ttl ? now + ttl * 3600000 : null;
+        const room = { expiresAt, code, peerId: body.peerId, creatorToken: crypto.randomUUID(), createdAt: now, updatedAt: now };
         await this.state.storage.put(`room:${code}`, room);
-        return json({ code, creatorToken: room.creatorToken, createdAt: now });
+        return json({ code, creatorToken: room.creatorToken, createdAt: now, expiresAt });
       }
       return json({ error: "could_not_allocate_code" }, 500);
     }
@@ -76,7 +79,11 @@ export class RoomRegistry {
     if (parts.length >= 2 && parts[0] === "room") {
       const code = parts[1];
       const key = `room:${code}`;
-      const room = await this.state.storage.get(key);
+      let room = await this.state.storage.get(key);
+      if (room?.expiresAt && Date.now() > room.expiresAt) {
+        await this.state.storage.delete(key);
+        room = undefined;
+      }
       if (parts.length === 3 && parts[2] === "register" && method === "POST") {
         const body = await request.json().catch(() => null);
         if (!room) return json({ error: "not_found" }, 404);
@@ -89,7 +96,7 @@ export class RoomRegistry {
       }
       if (parts.length === 2 && method === "GET") {
         if (!room) return json({ error: "not_found" }, 404);
-        return json({ peerId: room.peerId, online: Date.now() - room.updatedAt < 45000, createdAt: room.createdAt });
+        return json({ peerId: room.peerId, online: Date.now() - room.updatedAt < 45000, createdAt: room.createdAt, expiresAt: room.expiresAt ?? null });
       }
       if (parts.length === 2 && method === "DELETE") {
         if (!room) return json({ ok: true });
@@ -107,9 +114,22 @@ function validPeerId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(value);
 }
 
+// The code is limited to letters, digits and hyphens above, so it is safe in HTML.
+function invitePage(code) {
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhostChat invite</title>
+<body style="background:#0C1117;color:#EAF2F7;font-family:sans-serif;text-align:center;padding:48px 20px">
+<h2>GhostChat invite</h2><p style="font-size:24px;color:#83E0B7">${code}</p>
+<p><a style="color:#83E0B7;font-size:20px" href="ghostchat://join/${code}">Open in GhostChat</a></p>
+<p>If the app does not open, copy the code and paste it in the app.</p>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    const invite = new URL(request.url).pathname.match(/^\/invite\/([A-Za-z0-9-]{4,64})$/);
+    if (invite) return invitePage(invite[1]);
     const id = env.ROOM_REGISTRY.idFromName("global-room-registry");
     return env.ROOM_REGISTRY.get(id).fetch(request);
   },

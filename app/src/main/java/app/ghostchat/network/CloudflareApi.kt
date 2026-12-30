@@ -1,6 +1,8 @@
 package app.ghostchat.network
 
 import app.ghostchat.BuildConfig
+import app.ghostchat.data.PollResponse
+import app.ghostchat.data.Signal
 import app.ghostchat.data.RoomCreateResponse
 import app.ghostchat.data.RoomLookupResponse
 import com.google.gson.Gson
@@ -24,13 +26,15 @@ class CloudflareApi(baseUrl: String = BuildConfig.BASE_URL) {
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
     private val json = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun createRoom(peerId: String): RoomCreateResponse = request(
-        "/api/room/create", """{"peerId":${gson.toJson(peerId)}}""", RoomCreateResponse::class.java
+    val inviteBase = "${this.baseUrl}/invite/"
+
+    suspend fun createRoom(peerId: String, ttlHours: Int): RoomCreateResponse = request(
+        "/api/room/create", """{"peerId":${gson.toJson(peerId)},"ttlHours":$ttlHours}""", RoomCreateResponse::class.java
     )
-    suspend fun registerRoom(code: String, peerId: String, creatorToken: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun registerRoom(code: String, peerId: String, creatorToken: String): Int = withContext(Dispatchers.IO) {
         val body = """{"peerId":${gson.toJson(peerId)},"creatorToken":${gson.toJson(creatorToken)}}"""
         val req = Request.Builder().url("$baseUrl/api/room/$code/register").post(body.toRequestBody(json)).build()
-        client.newCall(req).execute().use { it.isSuccessful }
+        client.newCall(req).execute().use { it.code }
     }
     suspend fun deleteRoom(code: String, creatorToken: String): Boolean = withContext(Dispatchers.IO) {
         val body = """{"creatorToken":${gson.toJson(creatorToken)}}"""
@@ -42,6 +46,18 @@ class CloudflareApi(baseUrl: String = BuildConfig.BASE_URL) {
         client.newCall(req).execute().use { response ->
             if (!response.isSuccessful) error("Room not found (${response.code})")
             gson.fromJson(response.body?.string() ?: error("Empty response"), RoomLookupResponse::class.java)
+        }
+    }
+    suspend fun sendSignal(dst: String, signal: Signal) {
+        val body = gson.toJson(mapOf("dst" to dst, "payload" to gson.toJson(signal)))
+        request("/api/signal/send", body, Any::class.java)
+    }
+    suspend fun poll(id: String, after: Long): Pair<Long, List<Signal>> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$baseUrl/api/signal/poll?id=$id&after=$after&wait=5").build()
+        client.newCall(req).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("Signal poll failed (${response.code})")
+            val result = gson.fromJson(response.body?.string(), PollResponse::class.java)
+            result.last to result.messages.mapNotNull { runCatching { gson.fromJson(it, Signal::class.java) }.getOrNull() }
         }
     }
     private suspend fun <T> request(path: String, body: String, type: Class<T>): T = withContext(Dispatchers.IO) {
