@@ -15,6 +15,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
+data class LegalDoc(val title: String?, val body: String?)
+
 /**
  * Calls the existing GhostChat room registry routes.
  * Set GHOSTCHAT_BASE_URL in gradle.properties.
@@ -46,6 +48,13 @@ class CloudflareApi(baseUrl: String = BuildConfig.BASE_URL) {
         client.newCall(req).execute().use { response ->
             if (!response.isSuccessful) error("Room not found (${response.code})")
             gson.fromJson(response.body?.string() ?: error("Empty response"), RoomLookupResponse::class.java)
+        }
+    }
+    suspend fun legal(page: String): LegalDoc = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$baseUrl/api/legal/$page").get().build()
+        client.newCall(req).execute().use { response ->
+            if (!response.isSuccessful) error("Page unavailable (${response.code})")
+            gson.fromJson(response.body?.string() ?: error("Empty response"), LegalDoc::class.java)
         }
     }
     suspend fun sendSignal(dst: String, signal: Signal) {

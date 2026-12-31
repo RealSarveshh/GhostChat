@@ -1,7 +1,7 @@
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Content-Type": "application/json",
   "Cache-Control": "no-store",
 };
@@ -9,10 +9,37 @@ const cors = {
 const ADJ = ["amber","violet","shadow","quiet","misty","ember","hollow","silver","pale","dusk","faint","drift","echo","frost","ash","wisp"];
 const NOUN = ["fox","owl","wolf","raven","moth","crow","lynx","hare","wren","stag","moon","comet","reef","cave","veil"];
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
+// Shown until you save your own text at /admin.
+const LEGAL = {
+  privacy: {
+    title: "Privacy policy",
+    body: "GhostChat needs no account and does not save chat history.\n\nThe server stores room codes, peer IDs, room tokens and timestamps so people can find each other. Connection messages are held briefly and cleared after about 5 minutes when new ones arrive. Our hosting provider, Cloudflare, processes your IP address, and a peer-to-peer connection can reveal it to the other person.\n\nThe app keeps your theme, lock settings, a salted hash of your PIN and saved room details on your device.",
+  },
+  disclaimer: {
+    title: "Disclaimer",
+    body: "GhostChat is provided as is, without warranty. No app can guarantee complete privacy: the other person can still record what they see, for example with a second camera. You are responsible for what you send and for following the laws that apply to you. Do not rely on GhostChat for emergencies.",
+  },
+};
+
+const ADMIN = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhostChat pages</title><style>body{font-family:sans-serif;max-width:40em;margin:auto;padding:16px}input,select,textarea,button{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;font:inherit}</style>
+<select id=p><option value=privacy>Privacy policy<option value=disclaimer>Disclaimer</select>
+<input id=t placeholder=Title><textarea id=b rows=16></textarea><input id=k type=password placeholder="Admin token"><button id=s>Save</button><p id=m></p>
+<script>
+const url = () => "/api/legal/" + p.value;
+async function load() { s.disabled = true; const r = await fetch(url()); const d = await r.json(); t.value = d.title; b.value = d.body; s.disabled = false; }
+p.onchange = load; load();
+s.onclick = async () => {
+  const r = await fetch(url(), { method: "PUT", headers: { Authorization: "Bearer " + k.value }, body: JSON.stringify({ title: t.value, body: b.value }) });
+  m.textContent = r.ok ? "Saved" : "Not saved: " + (await r.json()).error;
+};
+</script>`;
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: cors });
 
 export class RoomRegistry {
-  constructor(state) {
+  constructor(state, env) {
+    this.env = env;
     this.state = state;
     this.state.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS signals (seq INTEGER PRIMARY KEY AUTOINCREMENT, dst TEXT NOT NULL, payload TEXT NOT NULL, created INTEGER NOT NULL)"
@@ -29,6 +56,20 @@ export class RoomRegistry {
     if (parts[0] === "api") parts.shift();
 
     if (parts.length === 1 && parts[0] === "health" && method === "GET") return json({ ok: true });
+
+    if (parts.length === 2 && parts[0] === "legal" && Object.hasOwn(LEGAL, parts[1])) {
+      const key = `legal:${parts[1]}`;
+      if (method === "GET") return json((await this.state.storage.get(key)) || LEGAL[parts[1]]);
+      if (method === "PUT") {
+        if (!this.env.ADMIN_TOKEN) return json({ error: "admin_token_not_set" }, 503);
+        if (request.headers.get("Authorization") !== `Bearer ${this.env.ADMIN_TOKEN}`) return json({ error: "unauthorized" }, 401);
+        const body = await request.json().catch(() => null);
+        const ok = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+        if (!ok(body?.title, 100) || !ok(body?.body, 20000)) return json({ error: "bad_request" }, 400);
+        await this.state.storage.put(key, { title: body.title, body: body.body });
+        return json({ ok: true });
+      }
+    }
 
     if (parts.length === 2 && parts[0] === "signal" && parts[1] === "send" && method === "POST") {
       const body = await request.json().catch(() => null);
@@ -128,6 +169,9 @@ function invitePage(code) {
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (new URL(request.url).pathname === "/admin") {
+      return new Response(ADMIN, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     const invite = new URL(request.url).pathname.match(/^\/invite\/([A-Za-z0-9-]{4,64})$/);
     if (invite) return invitePage(invite[1]);
     const id = env.ROOM_REGISTRY.idFromName("global-room-registry");

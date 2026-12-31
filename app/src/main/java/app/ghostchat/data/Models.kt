@@ -9,7 +9,7 @@ enum class Screen { HOME, HOST, GUEST }
 data class NativeChatState(
     val screen: Screen = Screen.HOME,
     val permanent: Boolean = false,
-    val savedRoom: String? = null,
+    val savedRooms: List<String> = emptyList(),
     val busy: Boolean = false,
     val deleteAfter: Int = 0,
     val peerOnline: Boolean = false,

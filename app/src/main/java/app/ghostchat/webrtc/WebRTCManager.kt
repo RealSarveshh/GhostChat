@@ -77,7 +77,7 @@ class PeerLink(
 
     private suspend fun setLocal(sdp: SessionDescription): String {
         set { peer.setLocalDescription(it, sdp) }
-        withTimeoutOrNull(5_000) {
+        withTimeoutOrNull(2_500) {
             while (peer.iceGatheringState() != PeerConnection.IceGatheringState.COMPLETE) delay(100)
         }
         return peer.localDescription.description

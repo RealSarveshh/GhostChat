@@ -27,4 +27,11 @@ No D1, no API token, no manual bindings.
 - `GET /api/signal/poll?id=&after=&wait=`
 - `GET /api/health`
 
+## Edit the Privacy policy and Disclaimer
+
+1. In Cloudflare, open the Worker → Settings → Variables and Secrets, add a secret `ADMIN_TOKEN` (long and random). Or run `npx wrangler secret put ADMIN_TOKEN`.
+2. Open `https://<your-worker>.workers.dev/admin`, edit, enter the token, Save.
+
+The app shows the new text the next time the page is opened.
+
 `index.js` is an old PeerJS experiment and is not deployed.

@@ -66,23 +66,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun home() = NativeChatState(savedRoom = prefs.getString("code", null))
+    fun refreshSaved() {
+        if (_state.value.screen == Screen.HOME && !_state.value.busy) _state.value = home()
+    }
+    private fun home(): NativeChatState {
+        // Move the single room saved by older versions into the list.
+        val old = prefs.getString("code", null)
+        val token = prefs.getString("token", null)
+        if (old != null && token != null) prefs.edit().putString("token_$old", token).remove("code").remove("token").apply()
+        return NativeChatState(savedRooms = prefs.all.keys.filter { it.startsWith("token_") }.map { it.removePrefix("token_") }.sorted())
+    }
+
+    private fun forget(code: String) = prefs.edit().remove("token_$code").remove("ttl_$code").apply()
 
     /** ttlHours 0 creates a permanent room, saved on this phone. */
     fun createRoom(ttlHours: Int) = startHosting("Creating room…") {
         val result = api.createRoom(peerId, ttlHours)
         val code = result.code ?: error("Server sent no room code")
         val token = result.creatorToken ?: error("Server sent no creator token")
-        if (ttlHours == 0) prefs.edit().putString("code", code).putString("token", token).apply()
+        if (ttlHours == 0) prefs.edit().putString("token_$code", token).apply()
         Triple(code, token, result.expiresAt)
     }
 
-    fun openSavedRoom() = startHosting("Opening your room…") {
-        val code = prefs.getString("code", null) ?: error("No saved room")
-        val token = prefs.getString("token", null) ?: error("No saved room")
+    fun openSavedRoom(code: String) = startHosting("Opening your room…") {
+        val token = prefs.getString("token_$code", null) ?: error("No saved room")
         when (val status = api.registerRoom(code, peerId, token)) {
             200 -> Triple(code, token, null)
-            403, 404 -> { prefs.edit().clear().apply(); error("That room no longer exists") }
+            403, 404 -> { forget(code); error("That room no longer exists") }
             else -> error("Server error ($status)")
         }
     }
@@ -94,7 +104,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         roomJob = viewModelScope.launch {
             try {
                 val (code, token, expiresAt) = open()
-                val permanent = prefs.getString("code", null) == code
+                val permanent = prefs.contains("token_$code")
                 // Only temporary rooms are deleted when the host leaves.
                 ownedRoom = if (permanent) null else code to token
                 _state.value = NativeChatState(screen = Screen.HOST, roomCode = code, permanent = permanent,
@@ -120,15 +130,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteSavedRoom() {
-        val code = prefs.getString("code", null) ?: return
-        val token = prefs.getString("token", null) ?: return
+    fun deleteSavedRoom(code: String) {
+        val token = prefs.getString("token_$code", null) ?: return
         if (_state.value.busy) return
         leaveRoom()
         _state.update { it.copy(busy = true, status = "Deleting room…") }
         viewModelScope.launch {
             val deleted = runCatching { api.deleteRoom(code, token) }.getOrDefault(false)
-            if (deleted) prefs.edit().clear().apply()
+            if (deleted) forget(code)
             _state.value = home().copy(status = if (deleted) "Permanent room deleted." else "Delete failed. Try again.")
         }
     }
