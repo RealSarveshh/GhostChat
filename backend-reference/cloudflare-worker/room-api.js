@@ -169,6 +169,22 @@ function invitePage(code) {
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    const url = new URL(request.url);
+    if (url.pathname === "/api/yt/search") {
+      const q = (url.searchParams.get("q") || "").slice(0, 80);
+      // Your own youtube-search-api deployment; no Google key needed.
+      if (!env.YT_SEARCH_URL || !q) return json({ error: "search_not_set_up" }, 503);
+      const r = await fetch(`${env.YT_SEARCH_URL.replace(/\/+$/, "")}/api/search?q=${encodeURIComponent(q)}&limit=10&type=video`).catch(() => null);
+      if (!r?.ok) return json({ error: "search_api_error" }, 502);
+      const data = await r.json().catch(() => null);
+      const items = data?.items ?? data?.data?.items ?? [];
+      return json(items.filter((i) => /^[\w-]{11}$/.test(i.id || "")).map((i) => ({
+        id: i.id,
+        title: String(i.title || ""),
+        channel: String(i.channelTitle || i.channel?.title || ""),
+      })));
+    }
+
     if (new URL(request.url).pathname === "/admin") {
       return new Response(ADMIN, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }

@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
         window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE,
             android.view.WindowManager.LayoutParams.FLAG_SECURE)
         AppLock.init(this)
+        Couple.init(this)
         if (savedInstanceState == null) invite = intent.data?.lastPathSegment
         val prefs = getSharedPreferences("ui", MODE_PRIVATE)
         app.ghostchat.theme = themes.firstOrNull { it.name == prefs.getString("theme", null) } ?: themes.first()
@@ -145,7 +146,7 @@ fun GhostChatScreen(vm: ChatViewModel) {
                 label = "screen"
             ) { key ->
                 when (key) {
-                    "chat" -> Chat(state, vm)
+                    "chat" -> CoupleChat(state, vm)
                     "rooms" -> RoomsPage(state, vm)
                     "home" -> Home(state, vm)
                     else -> SettingsPages(key, vm::refreshSaved)
@@ -168,7 +169,8 @@ fun GhostChatScreen(vm: ChatViewModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Chat(state: NativeChatState, vm: ChatViewModel) {
+private fun Chat(state: NativeChatState, vm: ChatViewModel, coupleOn: Boolean,
+    onCouple: ((Boolean) -> Unit)?, onAttach: (() -> Unit)?) {
     val host = state.screen == Screen.HOST
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -241,7 +243,7 @@ private fun Chat(state: NativeChatState, vm: ChatViewModel) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            InputRow(state = state, input = input, onInputChange = { input = it },
+            InputRow(state = state, onAttach = onAttach, input = input, onInputChange = { input = it },
                 onSend = { vm.sendMessage(input); input = "" })
         }
 
@@ -260,7 +262,7 @@ private fun Chat(state: NativeChatState, vm: ChatViewModel) {
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             RoomOptionsPanel(
-                state = state, host = host,
+                state = state, host = host, coupleOn = coupleOn, onCouple = onCouple,
                 onCopy = { copy(); panelOpen = false },
                 onShare = { share(); panelOpen = false },
                 onSetDeleteAfter = { vm.setDeleteAfter(it) },
@@ -340,6 +342,8 @@ private fun ChatTopPill(
 private fun RoomOptionsPanel(
     state: NativeChatState,
     host: Boolean,
+    coupleOn: Boolean,
+    onCouple: ((Boolean) -> Unit)?,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onSetDeleteAfter: (Int) -> Unit,
@@ -355,6 +359,13 @@ private fun RoomOptionsPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Room options", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(lu(R.drawable.lu_x), "Close") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Couple mode", fontSize = 15.sp)
+                    Subtitle(if (onCouple != null) "Only for this room" else "Needs a Forever room")
+                }
+                Switch(coupleOn, onCheckedChange = onCouple, enabled = onCouple != null)
             }
             Spacer(Modifier.height(16.dp))
             // While the host waits on an empty chat, these are already on the main screen.
@@ -389,7 +400,7 @@ private fun OptionRow(label: String, icon: ImageVector?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InputRow(state: NativeChatState, input: String, onInputChange: (String) -> Unit, onSend: () -> Unit) {
+private fun InputRow(state: NativeChatState, onAttach: (() -> Unit)?, input: String, onInputChange: (String) -> Unit, onSend: () -> Unit) {
     val enabled = state.connected && input.isNotBlank()
     val scale by animateFloatAsState(
         if (enabled) 1f else 0.9f,
@@ -397,6 +408,7 @@ private fun InputRow(state: NativeChatState, input: String, onInputChange: (Stri
         label = "sendScale"
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onAttach != null) IconButton(onClick = onAttach) { Icon(lu(R.drawable.lu_paperclip), "Couple menu") }
         OutlinedTextField(input, onInputChange, enabled = state.connected, shape = Round, maxLines = 4,
             placeholder = { Text(if (state.connected) "Message" else "Waiting for peer…") }, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
@@ -410,6 +422,52 @@ private fun InputRow(state: NativeChatState, input: String, onInputChange: (Stri
             modifier = Modifier.size(56.dp).graphicsLayer { scaleX = scale; scaleY = scale }
         ) {
             Icon(lu(R.drawable.lu_send), "Send")
+        }
+    }
+}
+
+/** Chat plus the per-room couple switch and its attachment-style menu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CoupleChat(state: NativeChatState, vm: ChatViewModel) {
+    val code = state.roomCode
+    val host = state.screen == Screen.HOST
+    val context = LocalContext.current
+    var section by remember(code) { mutableStateOf<String?>(null) }
+    var menu by remember(code) { mutableStateOf(false) }
+    val version = Couple.version
+    val on = code != null && remember(code, version) { Couple.isOn(code) }
+    val allowed = code != null && ((host && state.permanent) || Couple.invite != null ||
+        remember(code, version) { Couple.data(code).key.isNotEmpty() })
+    val current = section
+    if (current != null && code != null) { CoupleScreen(code, host, current, vm::sendMessage) { section = null }; return }
+    Chat(state, vm, on, if (allowed && code != null) { { value: Boolean -> Couple.setOn(code, value, host) } } else null,
+        if (on) { { menu = true } } else null)
+    if (menu && code != null) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = theme.elevated) {
+        val items = listOf(
+            Triple("ping", "Thinking of you", R.drawable.lu_heart), Triple("music", "Listen together", R.drawable.lu_music),
+            Triple("list", "Shared list", R.drawable.lu_list),
+            Triple("games", "Mini games", R.drawable.lu_game), Triple("daily", "Mood", R.drawable.lu_smile),
+            Triple("days", "Our dates", R.drawable.lu_calendar),
+            Triple("photo", if (Couple.photo != null) "New photo" else "Photo", R.drawable.lu_camera),
+            Triple("us", "Us", R.drawable.lu_settings))
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            items.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { (id, label, icon) ->
+                        Column(Modifier.weight(1f).clickable {
+                            menu = false
+                            if (id == "ping") android.widget.Toast.makeText(context,
+                                if (Couple.ping()) "Sent" else "Partner not connected", android.widget.Toast.LENGTH_SHORT).show()
+                            else section = id
+                        }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(shape = CircleShape, color = theme.panel) { Icon(lu(icon), null, Modifier.padding(16.dp), tint = theme.accent) }
+                            Text(label, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

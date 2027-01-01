@@ -60,6 +60,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun receive(raw: String) {
         val wire = runCatching { gson.fromJson(raw, Wire::class.java) }.getOrNull() ?: return
+        val host = _state.value.screen == Screen.HOST
+        if (wire.type == "couple") wire.text?.let { text -> _state.value.roomCode?.let { app.ghostchat.Couple.receive(it, text, host) } }
         if (wire.type == "msg") wire.text?.let { addMessage(it, false) }
         if (wire.type == "timer" && _state.value.screen == Screen.GUEST) {
             _state.update { it.copy(deleteAfter = (wire.seconds ?: 0).coerceAtLeast(0)) }
@@ -77,7 +79,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return NativeChatState(savedRooms = prefs.all.keys.filter { it.startsWith("token_") }.map { it.removePrefix("token_") }.sorted())
     }
 
-    private fun forget(code: String) = prefs.edit().remove("token_$code").remove("ttl_$code").apply()
+    private fun forget(code: String) = app.ghostchat.Couple.forget(code).also { prefs.edit().remove("token_$code").remove("ttl_$code").apply() }
 
     /** ttlHours 0 creates a permanent room, saved on this phone. */
     fun createRoom(ttlHours: Int) = startHosting("Creating room…") {
@@ -222,8 +224,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun newLink(): PeerLink {
         link?.close()
+        app.ghostchat.Couple.reset()
+        app.ghostchat.Couple.send = { link?.send(gson.toJson(Wire("couple", it))) == true }
         return PeerLink(getApplication(), { receive(it) }, { up ->
             if (up && _state.value.screen == Screen.HOST) viewModelScope.launch { sendTimer() }
+            if (!up) app.ghostchat.Couple.reset()
+            else _state.value.roomCode?.let { app.ghostchat.Couple.connected(it, _state.value.screen == Screen.HOST) }
             _state.update {
                 it.copy(connected = up, status = if (up) "Connected." else "Disconnected. Waiting to reconnect…")
             }

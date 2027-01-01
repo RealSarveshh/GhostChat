@@ -31,7 +31,7 @@ private fun pack(context: Context, password: String): ByteArray {
     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
     val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
     return "GC1".toByteArray() + salt + iv +
-        crypt(Cipher.ENCRYPT_MODE, password, salt, iv, Gson().toJson(rooms).toByteArray())
+        crypt(Cipher.ENCRYPT_MODE, password, salt, iv, Gson().toJson(rooms + ("couple" to context.getSharedPreferences("couple", 0).all)).toByteArray())
 }
 
 private fun unpack(context: Context, password: String, file: ByteArray) {
@@ -49,6 +49,11 @@ private fun unpack(context: Context, password: String, file: ByteArray) {
         json.get("ttl_$code")?.let { edit.putInt("ttl_$code", it.asInt) }
     }
     edit.commit()
+    json.getAsJsonObject("couple")?.let { saved ->
+        val couple = context.getSharedPreferences("couple", 0).edit()
+        saved.entrySet().forEach { couple.putString(it.key, it.value.asString) }
+        couple.commit()
+    }
 }
 
 private var backupPassword = ""

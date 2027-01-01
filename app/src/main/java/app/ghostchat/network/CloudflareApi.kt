@@ -15,6 +15,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
+data class Video(val id: String?, val title: String?, val channel: String?)
+
 data class LegalDoc(val title: String?, val body: String?)
 
 /**
@@ -48,6 +50,13 @@ class CloudflareApi(baseUrl: String = BuildConfig.BASE_URL) {
         client.newCall(req).execute().use { response ->
             if (!response.isSuccessful) error("Room not found (${response.code})")
             gson.fromJson(response.body?.string() ?: error("Empty response"), RoomLookupResponse::class.java)
+        }
+    }
+    suspend fun youtube(query: String): List<Video> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(query, "UTF-8")
+        client.newCall(Request.Builder().url("$baseUrl/api/yt/search?q=$q").get().build()).execute().use { response ->
+            if (!response.isSuccessful) error("Search unavailable (${response.code})")
+            gson.fromJson(response.body?.string() ?: "[]", Array<Video>::class.java).toList()
         }
     }
     suspend fun legal(page: String): LegalDoc = withContext(Dispatchers.IO) {
